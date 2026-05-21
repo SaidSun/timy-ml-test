@@ -1,0 +1,54 @@
+# Train and export the TinyML model.
+#
+# Default repo (HTTPS for clone inside Docker):
+#   https://github.com/SaidSun/timy-ml-test.git
+#
+# After git clone on the host:
+#   docker compose up --build
+#
+# From an empty folder (only compose + Dockerfile + requirements.txt):
+#   docker compose up --build
+#   (init_repo clones the default repo into ./)
+
+name: tinyml-esp32
+
+services:
+  init_repo:
+    image: alpine:3.20
+    volumes:
+      - ./:/workspace
+    environment:
+      GIT_REPO_URL: ${GIT_REPO_URL:-https://github.com/SaidSun/timy-ml-test.git}
+      GIT_REF: ${GIT_REF:-main}
+    command: >
+      sh -c "
+        apk add --no-cache git &&
+        if [ -f /workspace/platformio.ini ]; then
+          echo 'Project files already present, skip clone';
+        elif [ -z \"$$GIT_REPO_URL\" ]; then
+          echo 'ERROR: /workspace is empty. Clone this repo or set GIT_REPO_URL in .env' >&2;
+          exit 1;
+        else
+          git clone --depth 1 --branch \"$$GIT_REF\" \"$$GIT_REPO_URL\" /workspace;
+          echo 'Cloned' \"$$GIT_REPO_URL\" 'into /workspace';
+        fi
+      "
+
+  train:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    working_dir: /workspace
+    volumes:
+      - ./:/workspace
+    depends_on:
+      init_repo:
+        condition: service_completed_successfully
+    command: >
+      sh -c "
+        python train/train_model.py &&
+        python train/convert_to_tflite.py &&
+        python train/tflite_to_header.py --input models/model.tflite --output include/model.h --array-name g_tinyml_model &&
+        python train/export_micropython_weights.py &&
+        echo 'Done: models/model.tflite, include/model.h, micropython/esp32_wokwi/model_weights.py'
+      "

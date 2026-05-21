@@ -1,0 +1,13 @@
+.pio/
+.platformio-core/
+.vscode/
+__pycache__/
+*.pyc
+models/*.keras
+models/*.tflite
+models/model.h
+include/model.h
+micropython/esp32_wokwi/model_weights.py
+wokwi/build/*
+!wokwi/build/.gitkeep
+.env
